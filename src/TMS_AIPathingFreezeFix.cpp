@@ -18,9 +18,13 @@
 
 namespace
 {
+<<<<<<< HEAD
     const auto& kVersion = TMS::PluginInfo::kVersion;
     constexpr auto kLogLevel = spdlog::level::info;
     constexpr std::size_t kTrampolineSize = 14;
+=======
+    constexpr auto kVersion = "1.1";
+>>>>>>> ef0e76d5f3c5e8de4bbcfaa2dcc4095f4a8b62b4
     constexpr std::size_t kCallSize = 5;
     constexpr std::size_t kAngleValidationWindow = 0xA0;
     constexpr std::uint64_t kDetailedRepairLimit = 3;
@@ -107,6 +111,11 @@ namespace
         return false;
     }
 
+<<<<<<< HEAD
+=======
+    // AE pattern (1.6.x): lea rdx,[rbp+XX] / lea rcx,[rsp+..] before producer,
+    // lea rcx,[rbp+XX] before angle. SE 1.5.97 uses rsp-relative locals instead.
+>>>>>>> ef0e76d5f3c5e8de4bbcfaa2dcc4095f4a8b62b4
     bool MatchProducerCallAE(
         std::uintptr_t angleCall,
         std::uintptr_t textBegin,
@@ -163,6 +172,14 @@ namespace
         return false;
     }
 
+<<<<<<< HEAD
+=======
+    // ponytail: SE 1.5.97 pattern only, add when another runtime needs its own shape.
+    // Verified on decrypted 1.5.97: producer callsite SkyrimSE.exe+0x10BDEAD,
+    // angle callsite SkyrimSE.exe+0x10BDEBF, angle SkyrimSE.exe+0xC51F70 (REL ID 68820).
+    // Sequence: lea rdx,[rsp+XX] / mov rcx,rax / call producer /
+    // movss xmm,[RIP] / lea rcx,[rsp+XX] / call angle. Return value ignored by caller.
+>>>>>>> ef0e76d5f3c5e8de4bbcfaa2dcc4095f4a8b62b4
     bool MatchProducerCallSE(
         std::uintptr_t angleCall,
         std::uintptr_t textBegin,
@@ -190,6 +207,11 @@ namespace
                 continue;
             }
 
+<<<<<<< HEAD
+=======
+            // lea rdx,[rsp+YY] with YY == angle's rsp displacement,
+            // followed by mov rcx,rax (source pointer forwarded from entry rdx).
+>>>>>>> ef0e76d5f3c5e8de4bbcfaa2dcc4095f4a8b62b4
             const auto* prefix = call - 8;
             if (prefix[0] != 0x48 || prefix[1] != 0x8D || prefix[2] != 0x54 || prefix[3] != 0x24 ||
                 prefix[4] != rspDisplacement || prefix[5] != 0x48 || prefix[6] != 0x8B ||
@@ -220,10 +242,16 @@ namespace
         std::size_t textSize,
         std::uintptr_t& producerCall) noexcept
     {
+<<<<<<< HEAD
         if (REL::Module::IsAE()) {
             return MatchProducerCallAE(angleCall, textBegin, textSize, producerCall);
         }
 
+=======
+        if (MatchProducerCallAE(angleCall, textBegin, textSize, producerCall)) {
+            return true;
+        }
+>>>>>>> ef0e76d5f3c5e8de4bbcfaa2dcc4095f4a8b62b4
         return MatchProducerCallSE(angleCall, textBegin, textSize, producerCall);
     }
 
