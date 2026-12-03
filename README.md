@@ -1,6 +1,6 @@
 # AI Pathing Freeze Fix
 
-Version 1.0
+Version 2.0 (DLL build 2.0.1)
 
 AI Pathing Freeze Fix is a lightweight SKSE plugin that protects against one specific Skyrim hard freeze related to Actor AI pathing.
 
@@ -8,9 +8,9 @@ This project does not attempt to be a universal freeze fix. It addresses one nat
 
 # License
 
-AI Pathing Freeze Fix is licensed under the GNU General Public License v3.0 or later.
+Copyright (c) 2026 cashboxs (original project material).
 
-See LICENSE for details.
+Original project material in this release for which cashboxs has authority to license is licensed under [GPL-3.0-only](LICENSE), with [GPLv3 Section 7 additional terms](ADDITIONAL_TERMS.md). See [COPYRIGHT.md](COPYRIGHT.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, earlier releases, third-party licenses and corresponding-source information.
 
 # Summary
 
@@ -242,7 +242,7 @@ The release version repairs only this state:
 ```text
 Original returned false
 AND
-output is valid to access
+output pointer is non-null
 AND
 X or Y is non finite
 ```
@@ -330,11 +330,13 @@ The final version 1.0 runtime locator was then validated on AE 1.6.1170 and redi
 
 # Logging
 
-The runtime log is written to:
+CommonLibSSE-NG creates the log automatically. The usual location is:
 
 ```text
 Documents\My Games\Skyrim Special Edition\SKSE\TMS_AIPathingFreezeFix.log
 ```
+
+The exact directory is resolved by NG at runtime. The plugin also logs relocation resolution and validation results at startup.
 
 The first three repairs are written individually as warnings.
 
@@ -361,18 +363,28 @@ This keeps the log useful even in environments where the invalid state occurs fr
 
 # Compatibility
 
-The plugin is built with CommonLibSSE NG and Address Library.
+Version 2.0 uses CommonLibSSE-NG 12.1.0. One x64 DLL targets four game runtimes. Install the SKSE build and Address Library database for your exact game version.
 
-The runtime location strategy is designed for SE and AE rather than a single hardcoded executable address.
+| Runtime | Minimum SKSE | Validation |
+| --- | --- | --- |
+| Steam SE 1.5.97 | 2.0.20 | Hook installation verified with the Modern build 1.2.1 |
+| Steam AE 1.6.1170 | 2.2.6 | Startup tested with the Modern build; original repair validated in earlier releases |
+| GOG AE 1.6.1179 | 2.2.6 (GOG) | Experimental; relocation ID confirmed in the address database, in-game testing pending |
+| Steam AE 1.7.104 | 2.3.1 | Hook installation verified with the Modern build 1.2.1 |
 
-AE 1.6.1170 is the runtime used for direct validation of version 1.0.
+GOG uses the existing AE relocation ID and machine-code matcher. The plugin verifies the angle loop and requires a unique matching caller before installing the hook. A failed validation prevents the hook from being written; SKSE may report that the plugin failed to load. Install the correct Address Library: a missing database or relocation ID can cause a fatal error in CommonLibSSE-NG before the scanner runs.
 
-SE support is implemented through the CommonLibSSE NG, but SE 1.5.97 has not yet been personally runtime tested for this release.
+The 2.0.1 source retains the validated Modern build's repair algorithm and hook installation checks. Installation logs establish successful hook placement, not a new reproduction test of the original freeze. VR and unlisted game versions are not supported.
 
-No ESP is required.
+No ESP, Papyrus scripts, or SKSE Menu Framework are required.
 
-No Papyrus scripts are required.
+## Installation
 
+Install `TMS_AIPathingFreezeFix.dll` in `Data/SKSE/Plugins/` (or through your mod manager). Replace the previous DLL when upgrading. No configuration files are required.
+
+For GOG testing, please report your game version and attach `TMS_AIPathingFreezeFix.log`, including the startup and hook installation messages.
+
+See [BUILD.md](BUILD.md) for the build environment.
 
 # Scope and Non Goals
 

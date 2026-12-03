@@ -1,4 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 cashboxs
+// TMS project material. GPLv3 Section 7 terms: see ADDITIONAL_TERMS.md.
+// Third-party material retains its own terms; see THIRD_PARTY_NOTICES.md.
+// Modified 2026-12-03: Modern NG build, startup diagnostics and GOG runtime support.
+
 #include "PCH.h"
+#include "PluginInfo.h"
+#include "RuntimeSupport.h"
 
 #include <algorithm>
 #include <array>
@@ -7,11 +15,12 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <memory>
 
 namespace
 {
-    constexpr auto kVersion = "1.0";
+    const auto& kVersion = TMS::PluginInfo::kVersion;
+    constexpr auto kLogLevel = spdlog::level::info;
+    constexpr std::size_t kTrampolineSize = 14;
     constexpr std::size_t kCallSize = 5;
     constexpr std::size_t kAngleValidationWindow = 0xA0;
     constexpr std::uint64_t kDetailedRepairLimit = 3;
@@ -98,7 +107,7 @@ namespace
         return false;
     }
 
-    bool MatchProducerCall(
+    bool MatchProducerCallAE(
         std::uintptr_t angleCall,
         std::uintptr_t textBegin,
         std::size_t textSize,
@@ -152,6 +161,70 @@ namespace
         }
 
         return false;
+    }
+
+    bool MatchProducerCallSE(
+        std::uintptr_t angleCall,
+        std::uintptr_t textBegin,
+        std::size_t textSize,
+        std::uintptr_t& producerCall) noexcept
+    {
+        producerCall = 0;
+
+        if (!InRange(angleCall, textBegin, textSize) || angleCall < textBegin + 40) {
+            return false;
+        }
+
+        const auto* angle = reinterpret_cast<const std::uint8_t*>(angleCall);
+        if (angle[-5] != 0x48 || angle[-4] != 0x8D || angle[-3] != 0x4C || angle[-2] != 0x24) {
+            return false;
+        }
+
+        const auto rspDisplacement = angle[-1];
+        const auto searchBegin = angleCall - 40;
+        const auto searchEnd = angleCall - 9;
+
+        for (auto candidate = searchBegin; candidate <= searchEnd; ++candidate) {
+            const auto* call = reinterpret_cast<const std::uint8_t*>(candidate);
+            if (*call != 0xE8 || candidate < textBegin + 8) {
+                continue;
+            }
+
+            const auto* prefix = call - 8;
+            if (prefix[0] != 0x48 || prefix[1] != 0x8D || prefix[2] != 0x54 || prefix[3] != 0x24 ||
+                prefix[4] != rspDisplacement || prefix[5] != 0x48 || prefix[6] != 0x8B ||
+                prefix[7] != 0xC8) {
+                continue;
+            }
+
+            const auto middleBegin = candidate + kCallSize;
+            const auto middleEnd = angleCall - 5;
+            if (middleEnd <= middleBegin || middleEnd - middleBegin > 24) {
+                continue;
+            }
+
+            if (!HasRipRelativeMovss(middleBegin, middleEnd)) {
+                continue;
+            }
+
+            producerCall = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
+    bool MatchProducerCall(
+        std::uintptr_t angleCall,
+        std::uintptr_t textBegin,
+        std::size_t textSize,
+        std::uintptr_t& producerCall) noexcept
+    {
+        if (REL::Module::IsAE()) {
+            return MatchProducerCallAE(angleCall, textBegin, textSize, producerCall);
+        }
+
+        return MatchProducerCallSE(angleCall, textBegin, textSize, producerCall);
     }
 
     std::uintptr_t FindVulnerableCallsite(
@@ -275,11 +348,13 @@ namespace
         static bool Install()
         {
             if (REL::Module::IsVR()) {
-                spdlog::critical("AI Pathing Freeze Fix v{} does not support VR.", kVersion);
+                spdlog::critical("AI Pathing Freeze Fix v{} does not support VR.", kVersion.string());
                 return false;
             }
 
-            static REL::Relocation<std::uintptr_t> angleFunction{ REL::RelocationID(68820, 70172) };
+            const REL::RelocationID angleID{ 68820, 70172 };
+            spdlog::info("AI Pathing Freeze Fix resolving angle relocation ID={}", angleID.id());
+            const REL::Relocation<std::uintptr_t> angleFunction{ angleID };
             const auto angleAddress = angleFunction.address();
             const auto& module = REL::Module::get();
             const auto text = module.segment(REL::Segment::textx);
@@ -289,24 +364,30 @@ namespace
             if (!textBegin || textSize < kCallSize || !angleAddress) {
                 spdlog::critical(
                     "AI Pathing Freeze Fix v{} install failed: invalid text segment or angle relocation.",
-                    kVersion);
+                    kVersion.string());
                 return false;
             }
+
+            spdlog::info("AI Pathing Freeze Fix angle=0x{:X} text=0x{:X} size=0x{:X}",
+                angleAddress, textBegin, textSize);
 
             if (!HasAngleLoop(angleAddress, textBegin, textSize)) {
                 spdlog::critical(
                     "AI Pathing Freeze Fix v{} install refused: angle routine validation failed for runtime {}.",
-                    kVersion,
+                    kVersion.string(),
                     module.version().string());
                 return false;
             }
+
+            spdlog::info("AI Pathing Freeze Fix angle loop validated; scanning {} caller pattern",
+                REL::Module::IsAE() ? "AE" : "SE");
 
             std::size_t matchCount = 0;
             const auto callsite = FindVulnerableCallsite(angleAddress, textBegin, textSize, matchCount);
             if (!callsite) {
                 spdlog::critical(
                     "AI Pathing Freeze Fix v{} install refused: vulnerable callsite matches={} runtime={}.",
-                    kVersion,
+                    kVersion.string(),
                     matchCount,
                     module.version().string());
                 return false;
@@ -316,19 +397,31 @@ namespace
             if (originalTarget == angleAddress || !IsExecutableAddress(originalTarget)) {
                 spdlog::critical(
                     "AI Pathing Freeze Fix v{} install refused: original call target is not executable.",
-                    kVersion);
+                    kVersion.string());
+                return false;
+            }
+
+            auto& trampoline = SKSE::GetTrampoline();
+            if (trampoline.free_size() < kTrampolineSize) {
+                spdlog::critical("AI Pathing Freeze Fix install refused: insufficient trampoline capacity.");
+                return false;
+            }
+
+            spdlog::info("AI Pathing Freeze Fix unique caller validated: callsite=0x{:X} original=0x{:X}",
+                callsite, originalTarget);
+            if (*reinterpret_cast<const std::uint8_t*>(callsite) != 0xE8 ||
+                ResolveCallTarget(callsite) != originalTarget) {
+                spdlog::critical("AI Pathing Freeze Fix install refused: callsite changed before patch.");
                 return false;
             }
 
             Original = reinterpret_cast<ProducerFn>(originalTarget);
             g_lastSummaryTick.store(::GetTickCount64(), std::memory_order_relaxed);
-            SKSE::AllocTrampoline(14);
-            auto& trampoline = SKSE::GetTrampoline();
             trampoline.write_call<5>(callsite, Thunk);
 
             spdlog::info(
                 "AI Pathing Freeze Fix v{} installed runtime={} kind={} callsite=SkyrimSE.exe+0x{:X} angle=SkyrimSE.exe+0x{:X}.",
-                kVersion,
+                kVersion.string(),
                 module.version().string(),
                 REL::Module::IsAE() ? "AE" : "SE",
                 callsite - module.base(),
@@ -338,45 +431,53 @@ namespace
 
         static inline ProducerFn Original{ nullptr };
     };
-
-    void SetupLog() noexcept
-    {
-        try {
-            auto logDir = SKSE::log::log_directory();
-            if (!logDir) {
-                return;
-            }
-
-            auto path = *logDir;
-            path /= "TMS_AIPathingFreezeFix.log";
-            auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.string(), true);
-            auto logger = std::make_shared<spdlog::logger>("global log", std::move(sink));
-            spdlog::set_default_logger(std::move(logger));
-            spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] %v");
-            spdlog::set_level(spdlog::level::info);
-            spdlog::flush_on(spdlog::level::warn);
-        } catch (...) {
-        }
-    }
-
 }
 
-SKSEPluginLoad(const SKSE::LoadInterface* skse)
+namespace RuntimeSupport = TMS::RuntimeSupport;
+
+SKSE_PLUGIN_VERSION = []() constexpr {
+    SKSE::PluginVersionData data{};
+    data.PluginVersion(TMS::PluginInfo::kVersion);
+    data.PluginName(TMS::PluginInfo::kName);
+    data.AuthorName(TMS::PluginInfo::kAuthor);
+    data.UsesNoStructs();
+    data.UsesUpdatedStructs();
+    data.CompatibleVersions({RuntimeSupport::kSE, RuntimeSupport::kAE, RuntimeSupport::kGOG, RuntimeSupport::kModern});
+    data.MinimumRequiredXSEVersion(RuntimeSupport::kMinSESKSE);
+    return data;
+}();
+
+SKSE_PLUGIN_QUERY(SKSE::QueryInterface* skse, SKSE::PluginInfo* info)
 {
-    SKSE::Init(skse);
-    SetupLog();
+    if (!skse || !info || skse->IsEditor() ||
+        !RuntimeSupport::Accepts(skse->RuntimeVersion(), skse->SKSEVersion())) {
+        return false;
+    }
+    info->infoVersion = SKSE::PluginInfo::kVersion;
+    info->name = TMS::PluginInfo::kName;
+    info->version = SKSEPlugin_Version.pluginVersion;
+    return true;
+}
 
-    const auto& module = REL::Module::get();
-    spdlog::info(
-        "AI Pathing Freeze Fix v{} loading runtime={} kind={}.",
-        kVersion,
-        module.version().string(),
-        REL::Module::IsVR() ? "VR" : (REL::Module::IsAE() ? "AE" : "SE"));
-
-    if (!FixHook::Install()) {
-        spdlog::critical("AI Pathing Freeze Fix v{} NOT armed.", kVersion);
+SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* skse)
+{
+    if (!skse || skse->IsEditor() ||
+        !RuntimeSupport::Accepts(skse->RuntimeVersion(), skse->SKSEVersion())) {
         return false;
     }
 
-    return true;
+    SKSE::Init(skse, { .logLevel = kLogLevel, .trampoline = true, .trampolineSize = kTrampolineSize });
+
+    const auto runtime = REL::Module::get().version();
+    if (!RuntimeSupport::IsSupported(runtime) || runtime != skse->RuntimeVersion()) {
+        spdlog::error("Unsupported or mismatched runtime {}; targets: {}",
+            runtime.string(), RuntimeSupport::kSupported);
+        return false;
+    }
+
+    spdlog::info("AI Pathing Freeze Fix v{} loading runtime={} kind={} SKSE={} NG=12.1.0",
+        kVersion.string(), runtime.string(), REL::Module::IsAE() ? "AE" : "SE",
+        REL::Version::unpack(skse->SKSEVersion()).string());
+
+    return FixHook::Install();
 }
