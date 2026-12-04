@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 
 include(cmake/TMSModernCommonLib.cmake)
 tms_check_modern_paths()
-project(TMS_AIPathingFreezeFix VERSION 2.0.1 LANGUAGES CXX)
+project(TMS_AIPathingFreezeFix VERSION 2.0.2 LANGUAGES CXX)
 set(TMS_AUTHOR "cashboxs")
 
 set(CMAKE_CXX_STANDARD 23)
@@ -19,7 +19,6 @@ configure_file(src/PluginInfo.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/Plugin
 add_library(${PROJECT_NAME} SHARED
     src/TMS_AIPathingFreezeFix.cpp
     src/PCH.h
-    src/RuntimeSupport.h
     src/PluginInfo.h.in
 )
 target_include_directories(${PROJECT_NAME} PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")

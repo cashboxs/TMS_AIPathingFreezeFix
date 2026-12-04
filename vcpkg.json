@@ -1,6 +1,6 @@
 {
   "name": "tms-ai-pathing-freeze-fix",
-  "version-string": "2.0.1",
+  "version-string": "2.0.2",
   "license": "GPL-3.0-only",
   "builtin-baseline": "ee12231b20c95013c6638d845d04c91559a1d1ff",
   "dependencies": [

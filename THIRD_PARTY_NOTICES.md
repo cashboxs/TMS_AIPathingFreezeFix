@@ -1,23 +1,18 @@
 # Third-party notices
 
-Original AI Pathing Freeze Fix material in this release for which cashboxs has authority to license is licensed under GPL-3.0-only, with the applicable Section 7 additional terms described in [ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md). Third-party materials retain their own copyright notices, licenses and applicable additional permissions.
+Third-party material retains its original copyright, licenses and additional permissions. Original project material is subject to [COPYRIGHT.md](COPYRIGHT.md) and [ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md).
 
 ## CommonLibSSE-NG
 
-- Version: 12.1.0
-- Revision: `8ffc2b74af015f837de53cc02b0cb470a15678e4`
-- Integration: static linking
-- License: GPL-3.0-or-later with upstream additional permissions
+- 12.1.0, statically linked; GPL-3.0-or-later with upstream additional permissions.
 - Source: https://github.com/alandtse/CommonLibSSE-NG/tree/8ffc2b74af015f837de53cc02b0cb470a15678e4
+- Notices: [GPL](sdk/licenses/CommonLibSSE-NG/COPYING.txt), [exceptions](sdk/licenses/CommonLibSSE-NG/EXCEPTIONS.md), [hde64](sdk/licenses/CommonLibSSE-NG/LICENSE-hde64.txt), [historical MIT](sdk/licenses/CommonLibSSE-NG/LICENSE-MIT.txt). The historical MIT notice does not license the entire current library.
 
-See [COPYING.txt](licenses/CommonLibSSE-NG/COPYING.txt), [EXCEPTIONS.md](licenses/CommonLibSSE-NG/EXCEPTIONS.md) and [SOURCE.md](licenses/CommonLibSSE-NG/SOURCE.md). The upstream license and exceptions are not changed by the license of the original project material.
+## Dependencies and corresponding source
 
-## Runtime interoperability
+- [sdk/DEPENDENCIES.json](sdk/DEPENDENCIES.json): pinned source locations, versions, port revisions, hashes and license paths (relative to `sdk/`).
+- `sdk/licenses/`: third-party license texts and notices.
+- `sdk/build-scripts/`: exported build inputs, port recipes, patches and triplets.
+- [BUILD.md](BUILD.md) and [vcpkg.json](vcpkg.json): project build and dependency configuration.
 
-Skyrim and SKSE are independent runtime components. Compatibility references do not imply endorsement. This plugin does not use SKSE Menu Framework.
-
-## Build dependencies and corresponding source
-
-The CMake configuration imports CommonLibSSE-NG and links spdlog and DirectXTK, with fmt resolved through the package configuration. The dependency manifest is [vcpkg.json](vcpkg.json). Exact linked components and resolved versions depend on the SDK used for the build.
-
-Corresponding source for a distributed binary must include the applicable project and dependency source, required build and installation scripts, local modifications, and applicable license and copyright notices, in accordance with their respective terms and GPLv3. See [BUILD.md](BUILD.md) for the SDK configuration and current reproducibility limits. The exact resolved SDK dependency notices and complete bootstrap records are not included in this source tree.
+The records describe the observed SDK and consumer configuration, not independently verified original static-library production inputs. Full upstream source trees are not bundled. Matching corresponding source, actual modifications and necessary build scripts must remain available for each distributed binary under applicable licenses.
